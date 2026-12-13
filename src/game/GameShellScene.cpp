@@ -1,5 +1,8 @@
 #include "game/GameShellScene.h"
 #include "game/DinoSprites.h"
+#include "game/EnemySprites.h"
+#include "game/GameMusic.h"
+#include "game/TrexSprites.h"
 
 #include <audio/AudioEngine.h>
 #include <audio/AudioTypes.h>
@@ -7,6 +10,13 @@
 #include <graphics/Color.h>
 #include <input/InputManager.h>
 #include <input/TouchEventTypes.h>
+
+#if defined(PLATFORM_ESP32S3)
+#include <Preferences.h>
+#include <esp_system.h>
+#else
+#include <chrono>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -27,7 +37,7 @@ namespace game
         constexpr float kGravity = 500.0f;
         constexpr float kJumpHoldGravity = 0.0f;
         constexpr float kJumpVelocity = -125.0f;
-        constexpr float kMaxJumpHoldMs = 450.0f;
+        constexpr float kMaxJumpHoldMs = 550.0f;
         constexpr float kWalkingHitboxHeight = 36.0f;
         constexpr float kCrawlingHitboxHeight = 16.0f;
         constexpr float kFlyingHitboxHeight = 36.0f;
@@ -36,10 +46,70 @@ namespace game
         constexpr float kCloudPlatformWidth = 56.0f;
         constexpr float kPuddlePortalWidth = 48.0f;
         constexpr float kPuddlePortalHeight = 6.0f;
-        constexpr float kSharkWidth = 44.0f;
-        constexpr float kSharkHeight = 18.0f;
+        constexpr float kSharkWidth = 46.0f;
+        constexpr float kSharkHeight = 22.0f;
+        constexpr float kTrexHitboxWidth = 44.0f;
+        constexpr float kTrexHitboxHeight = 30.0f;
+        constexpr float kPterodactylHitboxWidth = 36.0f;
+        constexpr float kPterodactylHitboxHeight = 26.0f;
+        constexpr float kGroundFlyerTopOffset = kPterodactylHitboxHeight +
+                                                kCrawlingHitboxHeight + 2.0f;
         constexpr float kFlightVerticalSpeed = 100.0f;
         constexpr float kSwimVerticalSpeed = 100.0f;
+        constexpr float kTrexSpeedMultiplier = 1.5f;
+        constexpr float kFlyerSpeedMultiplier = 2.0f;
+        constexpr float kAerialHazardMinTopY = 32.0f;
+        constexpr uint32_t kAerialHazardTopRange = 79U;
+        constexpr float kAquaticHazardMinTopY = 32.0f;
+        constexpr uint32_t kAquaticHazardTopRange = 85U;
+        constexpr float kObstacleMinSpacing = 94.0f;
+        constexpr uint32_t kObstacleSpacingRange = 45U;
+        constexpr int kAudioButtonX = 4;
+        constexpr int kAudioButtonY = 4;
+        constexpr int kAudioButtonWidth = 44;
+        constexpr int kAudioButtonHeight = 16;
+        constexpr int kAudioPanelWidth = 180;
+        constexpr int kAudioPanelHeight = 132;
+        constexpr int kAudioSliderWidth = 72;
+        constexpr int kAudioDoneWidth = 50;
+        constexpr int kAudioDoneHeight = 18;
+
+        struct AudioMenuLayout
+        {
+            int panelX;
+            int panelY;
+            int sliderX;
+            int musicTrackY;
+            int effectsTrackY;
+            int doneX;
+            int doneY;
+        };
+
+        AudioMenuLayout audioMenuLayout(int screenWidth, int screenHeight)
+        {
+            const int panelX = (screenWidth - kAudioPanelWidth) / 2;
+            const int panelY = (screenHeight - kAudioPanelHeight) / 2;
+            return {
+                panelX,
+                panelY,
+                panelX + 70,
+                panelY + 45,
+                panelY + 73,
+                panelX + (kAudioPanelWidth - kAudioDoneWidth) / 2,
+                panelY + 103};
+        }
+
+        bool containsPoint(int x, int y, int left, int top, int width, int height)
+        {
+            return x >= left && x < left + width && y >= top && y < top + height;
+        }
+
+        uint8_t sliderStepFromX(int x, int sliderX)
+        {
+            const int clampedX = std::clamp(x, sliderX, sliderX + kAudioSliderWidth);
+            return static_cast<uint8_t>(
+                ((clampedX - sliderX) * 10 + kAudioSliderWidth / 2) / kAudioSliderWidth);
+        }
 
         bool overlaps(float leftA, float topA, float rightA, float bottomA,
                       float leftB, float topB, float rightB, float bottomB)
@@ -48,24 +118,135 @@ namespace game
                    topA < bottomB && bottomA > topB;
         }
 
+        void loadPersistentState(uint8_t &musicVolume, uint8_t &effectsVolume, int &highScore)
+        {
+#if defined(PLATFORM_ESP32S3)
+            Preferences preferences;
+            if (!preferences.begin("dino-runner", true))
+            {
+                Serial.println("[game] Could not open saved settings; using defaults");
+                return;
+            }
+
+            const uint8_t storedMusicVolume = preferences.getUChar("music", musicVolume);
+            const uint8_t storedEffectsVolume = preferences.getUChar("effects", effectsVolume);
+            const int storedHighScore = preferences.getInt("best", highScore);
+            preferences.end();
+
+            if (storedMusicVolume <= 10)
+            {
+                musicVolume = storedMusicVolume;
+            }
+            else
+            {
+                Serial.println("[game] Ignoring invalid saved music volume");
+            }
+
+            if (storedEffectsVolume <= 10)
+            {
+                effectsVolume = storedEffectsVolume;
+            }
+            else
+            {
+                Serial.println("[game] Ignoring invalid saved SFX volume");
+            }
+
+            if (storedHighScore >= 0)
+            {
+                highScore = storedHighScore;
+            }
+            else
+            {
+                Serial.println("[game] Ignoring invalid saved high score");
+            }
+#else
+            (void)musicVolume;
+            (void)effectsVolume;
+            (void)highScore;
+#endif
+        }
+
+        void savePersistentVolumes(uint8_t musicVolume, uint8_t effectsVolume)
+        {
+#if defined(PLATFORM_ESP32S3)
+            Preferences preferences;
+            if (!preferences.begin("dino-runner", false))
+            {
+                Serial.println("[game] Could not open settings storage");
+                return;
+            }
+
+            const bool musicSaved =
+                preferences.putUChar("music", musicVolume) == sizeof(musicVolume);
+            const bool effectsSaved =
+                preferences.putUChar("effects", effectsVolume) == sizeof(effectsVolume);
+            preferences.end();
+
+            if (!musicSaved || !effectsSaved)
+            {
+                Serial.println("[game] Failed to save volume settings");
+            }
+#else
+            (void)musicVolume;
+            (void)effectsVolume;
+#endif
+        }
+
+        void savePersistentHighScore(int highScore)
+        {
+#if defined(PLATFORM_ESP32S3)
+            Preferences preferences;
+            if (!preferences.begin("dino-runner", false))
+            {
+                Serial.println("[game] Could not open high-score storage");
+                return;
+            }
+
+            const bool saved = preferences.putInt("best", highScore) == sizeof(highScore);
+            preferences.end();
+            if (!saved)
+            {
+                Serial.println("[game] Failed to save high score");
+            }
+#else
+            (void)highScore;
+#endif
+        }
+
     } // namespace
 
     void GameShellScene::init()
     {
         Scene::init();
         groundY_ = static_cast<float>(engine.getRenderer().getLogicalHeight() - 24);
+        gfx::setSpriteCustomPaletteSlot(sprites::kTrexPaletteSlot, sprites::trexRgb565Palette);
+#if defined(PLATFORM_ESP32S3)
+        portalRandomState_ = esp_random();
+#else
+        portalRandomState_ = static_cast<uint32_t>(
+            std::chrono::steady_clock::now().time_since_epoch().count());
+#endif
+        if (portalRandomState_ == 0)
+        {
+            portalRandomState_ = 0xA341316CU;
+        }
+#if PIXELROOT32_ENABLE_AUDIO
+        engine.getAudioEngine().setMasterVolume(1.0f);
+#endif
+        loadPersistentState(musicVolumeStep_, effectsVolumeStep_, highScore_);
         resetRunner();
         started_ = false;
     }
 
     void GameShellScene::resetRunner()
     {
+        saveHighScoreIfNeeded();
         playerX_ = 30.0f;
         playerFeetY_ = groundY_;
         playerVy_ = 0.0f;
         jumpHoldMs_ = 0.0f;
         obstacleX_ = static_cast<float>(engine.getRenderer().getLogicalWidth() + 52);
-        flyerTopY_ = groundY_ - 33.0f;
+        flyerTopY_ = groundY_ - kGroundFlyerTopOffset;
         sharkTopY_ = 48.0f;
         portalX_ = 0.0f;
         worldDistance_ = 0.0f;
@@ -77,11 +258,14 @@ namespace game
         swimming_ = false;
         started_ = true;
         gameOver_ = false;
-        obstacleIsFlyer_ = false;
+        obstacleIsFlyer_ = (nextRandomValue() & 1U) != 0;
         portalActive_ = false;
         portalIsPuddle_ = false;
         portalPending_ = false;
         pendingPortalIsPuddle_ = false;
+        obstaclePassed_ = false;
+        crawlStepHigh_ = false;
+        crawlSfxCooldownMs_ = 0.0f;
         obstacleCount_ = 0;
         score_ = 0;
     }
@@ -102,15 +286,20 @@ namespace game
         jumpHoldMs_ = 0.0f;
         onGround_ = false;
         onCloud_ = false;
-        playTone(440.0f, 0.08f);
+        playTone(360.0f, 0.13f, 0.24f, 680.0f);
     }
 
     bool GameShellScene::nextPortalIsPuddle()
     {
+        return (nextRandomValue() & 0x80000000U) != 0;
+    }
+
+    uint32_t GameShellScene::nextRandomValue()
+    {
         portalRandomState_ ^= portalRandomState_ << 13;
         portalRandomState_ ^= portalRandomState_ >> 17;
         portalRandomState_ ^= portalRandomState_ << 5;
-        return (portalRandomState_ & 0x80000000U) != 0;
+        return portalRandomState_;
     }
 
     void GameShellScene::spawnPortal(bool isPuddle)
@@ -122,29 +311,193 @@ namespace game
             obstacleX_ + 100.0f);
     }
 
-    void GameShellScene::playTone(float freqHz, float durationSec)
+    void GameShellScene::updateMusicTheme()
+    {
+#if PIXELROOT32_ENABLE_AUDIO
+        const MusicTheme desiredTheme = !started_ || gameOver_ ? MusicTheme::None :
+                                        swimming_ ? MusicTheme::Sea :
+                                        flying_ ? MusicTheme::Air : MusicTheme::Land;
+        if (desiredTheme == musicTheme_)
+        {
+            return;
+        }
+
+        auto &musicPlayer = engine.getMusicPlayer();
+        if (desiredTheme == MusicTheme::None)
+        {
+            musicPlayer.stop();
+        }
+        else
+        {
+            startMusicTheme(desiredTheme);
+        }
+        musicTheme_ = desiredTheme;
+#endif
+    }
+
+    void GameShellScene::startMusicTheme(MusicTheme theme)
+    {
+#if PIXELROOT32_ENABLE_AUDIO
+        auto &musicPlayer = engine.getMusicPlayer();
+        if (musicVolumeStep_ == 0)
+        {
+            musicPlayer.stop();
+            appliedMusicVolumeStep_ = 0;
+            return;
+        }
+
+        if (theme == MusicTheme::Air)
+        {
+            musicPlayer.setBPM(116.0f);
+            musicPlayer.play(music::airTrack(musicVolumeStep_));
+        }
+        else if (theme == MusicTheme::Sea)
+        {
+            musicPlayer.setBPM(88.0f);
+            musicPlayer.play(music::seaTrack(musicVolumeStep_));
+        }
+        else if (theme == MusicTheme::Land)
+        {
+            musicPlayer.setBPM(132.0f);
+            musicPlayer.play(music::landTrack(musicVolumeStep_));
+        }
+        appliedMusicVolumeStep_ = musicVolumeStep_;
+#else
+        (void)theme;
+#endif
+    }
+
+    void GameShellScene::applyMusicVolume()
+    {
+        if (musicTheme_ != MusicTheme::None &&
+            musicVolumeStep_ != appliedMusicVolumeStep_)
+        {
+            startMusicTheme(musicTheme_);
+        }
+    }
+
+    void GameShellScene::saveHighScoreIfNeeded()
+    {
+        if (score_ > highScore_)
+        {
+            highScore_ = score_;
+            savePersistentHighScore(highScore_);
+        }
+    }
+
+    void GameShellScene::playTone(float freqHz, float durationSec, float volume,
+                                  float sweepEndHz)
     {
 #if PIXELROOT32_ENABLE_AUDIO
         audio::AudioEvent event{};
         event.type = audio::WaveType::PULSE;
         event.frequency = freqHz;
         event.duration = durationSec;
-        event.volume = 0.25f;
+        event.volume = volume * (static_cast<float>(effectsVolumeStep_) / 10.0f);
         event.duty = 0.5f;
+        if (sweepEndHz > 0.0f)
+        {
+            event.sweepEndHz = sweepEndHz;
+            event.sweepDurationSec = durationSec;
+        }
         engine.getAudioEngine().playEvent(event);
 #else
         (void)freqHz;
         (void)durationSec;
+        (void)volume;
+        (void)sweepEndHz;
 #endif
     }
 
     void GameShellScene::onUnconsumedTouchEvent(const input::TouchEvent &event)
     {
-        if (event.id == 0 &&
-            event.getType() == input::TouchEventType::TouchDown &&
-            (!started_ || gameOver_))
+        if (event.id != 0)
         {
-            resetRunner();
+            return;
+        }
+
+        const int screenWidth = engine.getRenderer().getLogicalWidth();
+        const int screenHeight = engine.getRenderer().getLogicalHeight();
+        const AudioMenuLayout layout = audioMenuLayout(screenWidth, screenHeight);
+        const auto eventType = event.getType();
+
+        if (settingsMenuOpen_)
+        {
+            if (eventType == input::TouchEventType::TouchDown)
+            {
+                if (containsPoint(event.x, event.y, layout.doneX, layout.doneY,
+                                  kAudioDoneWidth, kAudioDoneHeight))
+                {
+                    settingsMenuOpen_ = false;
+                    activeVolumeSlider_ = VolumeSlider::None;
+                    applyMusicVolume();
+                    savePersistentVolumes(musicVolumeStep_, effectsVolumeStep_);
+                    return;
+                }
+
+                if (containsPoint(event.x, event.y, layout.panelX + 8,
+                                  layout.musicTrackY - 9, kAudioPanelWidth - 16, 20))
+                {
+                    activeVolumeSlider_ = VolumeSlider::Music;
+                    musicVolumeStep_ = sliderStepFromX(event.x, layout.sliderX);
+                }
+                else if (containsPoint(event.x, event.y, layout.panelX + 8,
+                                       layout.effectsTrackY - 9, kAudioPanelWidth - 16, 20))
+                {
+                    activeVolumeSlider_ = VolumeSlider::Effects;
+                    effectsVolumeStep_ = sliderStepFromX(event.x, layout.sliderX);
+                }
+                return;
+            }
+
+            if (activeVolumeSlider_ != VolumeSlider::None &&
+                (eventType == input::TouchEventType::DragMove ||
+                 eventType == input::TouchEventType::DragStart))
+            {
+                const uint8_t step = sliderStepFromX(event.x, layout.sliderX);
+                if (activeVolumeSlider_ == VolumeSlider::Music)
+                {
+                    musicVolumeStep_ = step;
+                }
+                else
+                {
+                    effectsVolumeStep_ = step;
+                }
+                return;
+            }
+
+            if (activeVolumeSlider_ != VolumeSlider::None &&
+                (eventType == input::TouchEventType::TouchUp ||
+                 eventType == input::TouchEventType::DragEnd))
+            {
+                const uint8_t step = sliderStepFromX(event.x, layout.sliderX);
+                if (activeVolumeSlider_ == VolumeSlider::Music)
+                {
+                    musicVolumeStep_ = step;
+                    applyMusicVolume();
+                }
+                else
+                {
+                    effectsVolumeStep_ = step;
+                }
+                savePersistentVolumes(musicVolumeStep_, effectsVolumeStep_);
+                activeVolumeSlider_ = VolumeSlider::None;
+            }
+            return;
+        }
+
+        if (eventType == input::TouchEventType::TouchDown)
+        {
+            if (containsPoint(event.x, event.y, kAudioButtonX, kAudioButtonY,
+                              kAudioButtonWidth, kAudioButtonHeight))
+            {
+                settingsMenuOpen_ = true;
+                activeVolumeSlider_ = VolumeSlider::None;
+            }
+            else if (!started_ || gameOver_)
+            {
+                resetRunner();
+            }
         }
     }
 
@@ -155,7 +508,8 @@ namespace game
         const float dt = static_cast<float>(deltaTime) * 0.001f;
         auto &inputMgr = engine.getInputManager();
 
-        if (inputMgr.isButtonPressed(static_cast<uint8_t>(GameButton::Alt)))
+        if (!settingsMenuOpen_ &&
+            inputMgr.isButtonPressed(static_cast<uint8_t>(GameButton::Alt)))
         {
             resetRunner();
         }
@@ -168,7 +522,7 @@ namespace game
             inputMgr.isButtonDown(static_cast<uint8_t>(GameButton::Up));
         const bool downHeld = hardwareCrouchDown_ ||
                               inputMgr.isButtonDown(static_cast<uint8_t>(GameButton::Down));
-        if (jumpPressed && started_ && !gameOver_ && !flying_ && !swimming_)
+        if (!settingsMenuOpen_ && jumpPressed && started_ && !gameOver_ && !flying_ && !swimming_)
         {
             if (onGround_ && onCloud_)
             {
@@ -180,7 +534,10 @@ namespace game
                 portalActive_ = false;
                 obstacleIsFlyer_ = true;
                 obstacleX_ = static_cast<float>(engine.getRenderer().getLogicalWidth() + 70);
-                flyerTopY_ = 32.0f + static_cast<float>((obstacleCount_ % 4U) * 26U);
+                flyerTopY_ = kAerialHazardMinTopY +
+                             static_cast<float>(nextRandomValue() % kAerialHazardTopRange);
+                obstaclePassed_ = false;
+                playTone(520.0f, 0.16f, 0.22f, 960.0f);
             }
             else
             {
@@ -188,14 +545,17 @@ namespace game
             }
         }
 
-        if (started_ && !gameOver_)
+        if (started_ && !gameOver_ && !settingsMenuOpen_)
         {
             aliveTimeSeconds_ += dt;
             const bool crouching = !flying_ && !swimming_ && onGround_ && downHeld;
             const float runSpeed = std::min(500.0f, 50.0f + aliveTimeSeconds_ * 0.5f);
             const float worldSpeed = crouching ? runSpeed * 0.55f : runSpeed;
 
-            obstacleX_ -= worldSpeed * dt;
+            const float obstacleSpeedMultiplier = swimming_ ? 1.0f :
+                                                  obstacleIsFlyer_ ? kFlyerSpeedMultiplier :
+                                                  kTrexSpeedMultiplier;
+            obstacleX_ -= worldSpeed * obstacleSpeedMultiplier * dt;
             if (portalActive_ && !onCloud_)
             {
                 portalX_ -= worldSpeed * dt;
@@ -218,8 +578,9 @@ namespace game
                     playerVy_ = 0.0f;
                     jumpHoldMs_ = 0.0f;
                     obstacleIsFlyer_ = false;
-                    flyerTopY_ = groundY_ - 33.0f;
+                    flyerTopY_ = groundY_ - kGroundFlyerTopOffset;
                     obstacleX_ = static_cast<float>(engine.getRenderer().getLogicalWidth() + 70);
+                    obstaclePassed_ = false;
                 }
             }
             else if (swimming_)
@@ -237,8 +598,9 @@ namespace game
                     playerVy_ = 0.0f;
                     jumpHoldMs_ = 0.0f;
                     obstacleIsFlyer_ = false;
-                    flyerTopY_ = groundY_ - 33.0f;
+                    flyerTopY_ = groundY_ - kGroundFlyerTopOffset;
                     obstacleX_ = static_cast<float>(engine.getRenderer().getLogicalWidth() + 70);
+                    obstaclePassed_ = false;
                 }
             }
             else if (!onGround_)
@@ -289,50 +651,88 @@ namespace game
                 playerVy_ = 0.0f;
                 obstacleIsFlyer_ = false;
                 obstacleX_ = static_cast<float>(engine.getRenderer().getLogicalWidth() + 70);
-                sharkTopY_ = 32.0f + static_cast<float>((obstacleCount_ % 4U) * 28U);
+                sharkTopY_ = kAquaticHazardMinTopY +
+                             static_cast<float>(nextRandomValue() % kAquaticHazardTopRange);
+                obstaclePassed_ = false;
+            }
+
+            if (isCrouching && !swimming_)
+            {
+                if (crawlSfxCooldownMs_ <= 0.0f)
+                {
+                    playTone(crawlStepHigh_ ? 150.0f : 125.0f, 0.045f, 0.12f);
+                    crawlStepHigh_ = !crawlStepHigh_;
+                    crawlSfxCooldownMs_ = 380.0f;
+                }
+                crawlSfxCooldownMs_ =
+                    std::max(0.0f, crawlSfxCooldownMs_ - static_cast<float>(deltaTime));
+            }
+            else
+            {
+                crawlSfxCooldownMs_ = 0.0f;
             }
 
             const float playerHeight = swimming_ ? kSwimmingHitboxHeight :
                                        flying_ ? kFlyingHitboxHeight :
                                        isCrouching ? kCrawlingHitboxHeight : kWalkingHitboxHeight;
             const float playerTop = playerFeetY_ - playerHeight;
-            const bool hitCactus = !flying_ && !swimming_ && !obstacleIsFlyer_ &&
+            const bool hitTrex = !flying_ && !swimming_ && !obstacleIsFlyer_ &&
                                    overlaps(playerX_ + 3.0f, playerTop, playerX_ + 23.0f, playerFeetY_,
-                                            obstacleX_ + 2.0f, groundY_ - 22.0f, obstacleX_ + 13.0f, groundY_);
+                                            obstacleX_ + 2.0f, groundY_ - kTrexHitboxHeight,
+                                            obstacleX_ + kTrexHitboxWidth, groundY_);
             const bool hitFlyer = !swimming_ && obstacleIsFlyer_ &&
                                   overlaps(playerX_ + 3.0f, playerTop, playerX_ + 23.0f, playerFeetY_,
-                                           obstacleX_ + 2.0f, flyerTopY_, obstacleX_ + 20.0f, flyerTopY_ + 12.0f);
+                                           obstacleX_ + 2.0f, flyerTopY_,
+                                           obstacleX_ + kPterodactylHitboxWidth,
+                                           flyerTopY_ + kPterodactylHitboxHeight);
             const bool hitShark = swimming_ &&
                                   overlaps(playerX_ + 3.0f, playerTop, playerX_ + 23.0f, playerFeetY_,
                                            obstacleX_ + 2.0f, sharkTopY_,
                                            obstacleX_ + kSharkWidth, sharkTopY_ + kSharkHeight);
-            if (hitCactus || hitFlyer || hitShark)
+            if (hitTrex || hitFlyer || hitShark)
             {
                 gameOver_ = true;
-                playTone(170.0f, 0.18f);
+                saveHighScoreIfNeeded();
+                playTone(210.0f, 0.24f, 0.25f, 70.0f);
             }
 
-            const float obstacleLeftLimit = swimming_ ? -kSharkWidth : -24.0f;
+            const float obstacleWidth = swimming_ ? kSharkWidth :
+                                        obstacleIsFlyer_ ? kPterodactylHitboxWidth :
+                                        kTrexHitboxWidth;
+            if (!gameOver_ && !obstaclePassed_ &&
+                obstacleX_ + obstacleWidth < playerX_)
+            {
+                obstaclePassed_ = true;
+                playTone(680.0f, 0.11f, 0.2f, 980.0f);
+            }
+
+            const float obstacleLeftLimit = swimming_ ? -kSharkWidth :
+                                            obstacleIsFlyer_ ? -sprites::kPterodactylWidth :
+                                            -sprites::kTrexWidth;
             if (obstacleX_ < obstacleLeftLimit)
             {
                 ++obstacleCount_;
                 if (flying_)
                 {
                     obstacleIsFlyer_ = true;
-                    flyerTopY_ = 32.0f + static_cast<float>((obstacleCount_ % 4U) * 26U);
+                    flyerTopY_ = kAerialHazardMinTopY +
+                                 static_cast<float>(nextRandomValue() % kAerialHazardTopRange);
                 }
                 else if (swimming_)
                 {
                     obstacleIsFlyer_ = false;
-                    sharkTopY_ = 32.0f + static_cast<float>((obstacleCount_ % 4U) * 28U);
+                    sharkTopY_ = kAquaticHazardMinTopY +
+                                 static_cast<float>(nextRandomValue() % kAquaticHazardTopRange);
                 }
                 else
                 {
-                    obstacleIsFlyer_ = (obstacleCount_ % 2U) == 1U;
-                    flyerTopY_ = groundY_ - 33.0f;
+                    obstacleIsFlyer_ = (nextRandomValue() & 1U) != 0;
+                    flyerTopY_ = groundY_ - kGroundFlyerTopOffset;
                 }
                 obstacleX_ = static_cast<float>(engine.getRenderer().getLogicalWidth()) +
-                             94.0f + static_cast<float>((obstacleCount_ % 3U) * 22U);
+                             kObstacleMinSpacing +
+                             static_cast<float>(nextRandomValue() % kObstacleSpacingRange);
+                obstaclePassed_ = false;
             }
 
             const float portalWidth = portalIsPuddle_ ? kPuddlePortalWidth : kCloudPlatformWidth;
@@ -361,7 +761,10 @@ namespace game
                     spawnPortal(isPuddle);
                 }
             }
+
         }
+
+        updateMusicTheme();
     }
 
     void GameShellScene::draw(gfx::Renderer &renderer)
@@ -384,11 +787,27 @@ namespace game
 
         if (swimming_)
         {
-            const int waveOffset = static_cast<int>(worldDistance_ / 3.0f) % 40;
-            for (int y = 24; y < height; y += 32)
+            constexpr float kWaveCycle = 6.28318530718f;
+            const float waveScroll = worldDistance_ / 3.0f;
+            for (int row = 0, y = 24; y < height; ++row, y += 32)
             {
-                renderer.drawLine(0, y, width - 1, y, gfx::Color::Blue);
+                const float wavelength = 24.0f + static_cast<float>(row) * 7.0f;
+                const float rowPhase = static_cast<float>(row) * 1.1f;
+                int previousX = 0;
+                int previousY = y + static_cast<int>(
+                    std::lround(std::sin(rowPhase + waveScroll * kWaveCycle / wavelength) * 3.0f));
+                while (previousX < width - 1)
+                {
+                    const int nextX = std::min(previousX + 8, width - 1);
+                    const float phase = rowPhase +
+                        (static_cast<float>(nextX) + waveScroll) * kWaveCycle / wavelength;
+                    const int nextY = y + static_cast<int>(std::lround(std::sin(phase) * 3.0f));
+                    renderer.drawLine(previousX, previousY, nextX, nextY, gfx::Color::Blue);
+                    previousX = nextX;
+                    previousY = nextY;
+                }
             }
+            const int waveOffset = static_cast<int>(waveScroll) % 40;
             for (int x = -waveOffset; x < width; x += 40)
             {
                 renderer.drawLine(x, 20, x + 17, 20, gfx::Color::Cyan);
@@ -472,41 +891,28 @@ namespace game
         char scoreText[20];
         std::snprintf(scoreText, sizeof(scoreText), "SCORE %d", score_);
         renderer.drawText(scoreText, width - 66, 5, gfx::Color::Yellow, 1);
+        renderer.drawFilledRectangle(kAudioButtonX, kAudioButtonY, kAudioButtonWidth,
+                                     kAudioButtonHeight, gfx::Color::Black);
+        renderer.drawRectangle(kAudioButtonX, kAudioButtonY, kAudioButtonWidth,
+                               kAudioButtonHeight, gfx::Color::White);
+        renderer.drawText("AUDIO", kAudioButtonX + 7, kAudioButtonY + 4,
+                          gfx::Color::White, 1);
 
+        const int animationFrame = static_cast<int>(aliveTimeSeconds_ * 8.0f) % 4;
         if (swimming_)
         {
-            const int sharkY = static_cast<int>(sharkTopY_);
-            renderer.drawFilledRectangle(obstacleX + 8, sharkY + 6, 27, 9, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 8, sharkY + 6, obstacleX + 1, sharkY + 10, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 1, sharkY + 10, obstacleX + 8, sharkY + 15, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 18, sharkY + 6, obstacleX + 23, sharkY, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 23, sharkY, obstacleX + 29, sharkY + 6, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 20, sharkY + 14, obstacleX + 26, sharkY + 19, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 26, sharkY + 19, obstacleX + 31, sharkY + 14, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 34, sharkY + 10, obstacleX + 43, sharkY + 3, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 43, sharkY + 3, obstacleX + 41, sharkY + 10, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 41, sharkY + 10, obstacleX + 43, sharkY + 17, gfx::Color::Gray);
-            renderer.drawLine(obstacleX + 43, sharkY + 17, obstacleX + 34, sharkY + 13, gfx::Color::Gray);
-            renderer.drawFilledCircle(obstacleX + 8, sharkY + 8, 1, gfx::Color::Black);
-            renderer.drawLine(obstacleX + 4, sharkY + 12, obstacleX + 10, sharkY + 13, gfx::Color::White);
+            renderer.drawSprite(sprites::kMegalodonFrames[animationFrame], obstacleX,
+                                static_cast<int>(sharkTopY_) - 12, 0, false);
         }
         else if (obstacleIsFlyer_)
         {
-            const int flyerTop = static_cast<int>(flyerTopY_);
-            renderer.drawLine(obstacleX + 10, flyerTop + 7, obstacleX + 3, flyerTop, gfx::Color::Orange);
-            renderer.drawLine(obstacleX + 3, flyerTop, obstacleX + 6, flyerTop + 9, gfx::Color::Orange);
-            renderer.drawLine(obstacleX + 11, flyerTop + 7, obstacleX + 18, flyerTop, gfx::Color::Orange);
-            renderer.drawLine(obstacleX + 18, flyerTop, obstacleX + 16, flyerTop + 9, gfx::Color::Orange);
-            renderer.drawFilledRectangle(obstacleX + 5, flyerTop + 6, 12, 4, gfx::Color::Orange);
-            renderer.drawFilledRectangle(obstacleX + 15, flyerTop + 5, 5, 3, gfx::Color::Yellow);
+            renderer.drawSprite(sprites::kPterodactylFrames[animationFrame], obstacleX - 3,
+                                static_cast<int>(flyerTopY_) - 12, 0, false);
         }
         else
         {
-            renderer.drawFilledRectangle(obstacleX + 5, floorY - 22, 7, 22, gfx::Color::LightGreen);
-            renderer.drawFilledRectangle(obstacleX, floorY - 15, 6, 4, gfx::Color::LightGreen);
-            renderer.drawFilledRectangle(obstacleX, floorY - 19, 4, 8, gfx::Color::LightGreen);
-            renderer.drawFilledRectangle(obstacleX + 11, floorY - 12, 6, 4, gfx::Color::LightGreen);
-            renderer.drawFilledRectangle(obstacleX + 13, floorY - 16, 4, 7, gfx::Color::LightGreen);
+            renderer.drawSprite(sprites::kTrexFrames[animationFrame], obstacleX,
+                                floorY - sprites::kTrexHeight, sprites::kTrexPaletteSlot, false);
         }
 
         if (portalActive_ && !flying_ && !swimming_)
@@ -531,7 +937,6 @@ namespace game
             }
         }
 
-        const int animationFrame = static_cast<int>(aliveTimeSeconds_ * 8.0f) % 4;
         if (swimming_)
         {
             renderer.drawSprite(sprites::kDinoSwimmingFrames[animationFrame], playerX,
@@ -559,6 +964,9 @@ namespace game
             renderer.drawFilledRectangle(width / 2 - 72, height / 2 - 26, 144, 54, gfx::Color::Black);
             renderer.drawRectangle(width / 2 - 72, height / 2 - 26, 144, 54, gfx::Color::Yellow);
             renderer.drawTextCentered("TOUCH TO START", height / 2 - 4, gfx::Color::White, 1);
+            char highScoreText[24];
+            std::snprintf(highScoreText, sizeof(highScoreText), "BEST %d", highScore_);
+            renderer.drawTextCentered(highScoreText, height / 2 + 11, gfx::Color::Cyan, 1);
         }
         else if (gameOver_)
         {
@@ -566,6 +974,50 @@ namespace game
             renderer.drawRectangle(width / 2 - 72, height / 2 - 26, 144, 54, gfx::Color::Yellow);
             renderer.drawTextCentered("GAME OVER", height / 2 - 19, gfx::Color::Yellow, 1);
             renderer.drawTextCentered("TOUCH OR ENTER TO RETRY", height / 2 - 5, gfx::Color::White, 1);
+            char highScoreText[24];
+            std::snprintf(highScoreText, sizeof(highScoreText), "BEST %d", highScore_);
+            renderer.drawTextCentered(highScoreText, height / 2 + 9, gfx::Color::Cyan, 1);
+        }
+
+        if (settingsMenuOpen_)
+        {
+            const AudioMenuLayout layout = audioMenuLayout(width, height);
+            renderer.drawFilledRectangle(0, 0, width, height, gfx::Color::Black);
+            renderer.drawFilledRectangle(layout.panelX, layout.panelY, kAudioPanelWidth,
+                                         kAudioPanelHeight, gfx::Color::DarkGreen);
+            renderer.drawRectangle(layout.panelX, layout.panelY, kAudioPanelWidth,
+                                   kAudioPanelHeight, gfx::Color::Yellow);
+            renderer.drawTextCentered("AUDIO VOLUME", layout.panelY + 9,
+                                      gfx::Color::Yellow, 1);
+
+            renderer.drawText("MUSIC", layout.panelX + 12, layout.musicTrackY - 8,
+                              gfx::Color::White, 1);
+            renderer.drawText("SFX", layout.panelX + 12, layout.effectsTrackY - 8,
+                              gfx::Color::White, 1);
+
+            const auto drawSlider = [&](int trackY, uint8_t step)
+            {
+                renderer.drawFilledRectangle(layout.sliderX, trackY, kAudioSliderWidth,
+                                             4, gfx::Color::Gray);
+                const int fillWidth = kAudioSliderWidth * step / 10;
+                renderer.drawFilledRectangle(layout.sliderX, trackY, fillWidth,
+                                             4, gfx::Color::Cyan);
+                renderer.drawFilledCircle(layout.sliderX + fillWidth, trackY + 2,
+                                          4, gfx::Color::White);
+                char valueText[6];
+                std::snprintf(valueText, sizeof(valueText), "%u%%",
+                              static_cast<unsigned>(step) * 10U);
+                renderer.drawText(valueText, layout.sliderX + kAudioSliderWidth + 7,
+                                  trackY - 3, gfx::Color::White, 1);
+            };
+            drawSlider(layout.musicTrackY, musicVolumeStep_);
+            drawSlider(layout.effectsTrackY, effectsVolumeStep_);
+
+            renderer.drawFilledRectangle(layout.doneX, layout.doneY, kAudioDoneWidth,
+                                         kAudioDoneHeight, gfx::Color::Blue);
+            renderer.drawRectangle(layout.doneX, layout.doneY, kAudioDoneWidth,
+                                   kAudioDoneHeight, gfx::Color::White);
+            renderer.drawTextCentered("DONE", layout.doneY + 5, gfx::Color::White, 1);
         }
 
         Scene::draw(renderer);

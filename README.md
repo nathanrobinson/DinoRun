@@ -19,10 +19,14 @@ A PlatformIO starter shell for [PixelRoot32-Game-Engine](https://github.com/Pixe
     ├── drivers/esp32/
     │   ├── BoardHardware.{h,cpp}      # I2C, AXP2101 PMU, TCA9554 reset/power sequencing
     │   ├── AmoledDisplaySurface.{h,cpp} # PixelRoot32 BaseDrawSurface for SH8601 / CO5300
-    │   └── AmoledTouchDriver.{h,cpp}  # Auto-detecting FT3168 (0x38) / CST820 (0x15) touch reader
+    │   ├── AmoledTouchDriver.{h,cpp}  # Auto-detecting FT3168 (0x38) / CST820 (0x15) touch reader
+    │   └── WaveshareAudioBackend.{h,cpp} # ES8311 I2S audio output
     └── game/
         ├── DinoSprites.h              # Compact embedded walking/crawling/flying/swimming animation frames
-        ├── sprites/                    # Source dinosaur sprite sheets
+        ├── EnemySprites.h             # Embedded Pterodactyl and Megalodon animation frames
+        ├── TrexSprites.h              # Embedded T-rex obstacle animation frames
+        ├── GameMusic.h                # Looping land, air, and sea chiptune themes
+        ├── sprites/                    # Source dinosaur, enemy, and T-rex sprite sheets
         └── GameShellScene.{h,cpp}     # Landscape dinosaur side-scroller
 ```
 
@@ -73,12 +77,20 @@ By default `LOGICAL_WIDTH=184` and `LOGICAL_HEIGHT=224`:
 ## Game Controls
 
 - **Touch / mouse tap**: Start or restart the game
+- **AUDIO button (top-left)**: Open the paused audio settings; adjust Music and SFX independently in 10% steps, then tap Done
+- On Waveshare, Music/SFX volume and the best score persist in flash; the best score appears on the title and game-over screens.
 - **Waveshare left BOOT button / Space**: Jump (hold longer to jump higher)
-- **Waveshare right PWR button / Right Shift**: Crouch (the dinosaur and scrolling world slow down); descend while flying or swimming
+- Hold jump to clear ground-level T-rex obstacles.
+- **Waveshare right PWR button / Right Shift**: Crouch (the dinosaur and scrolling world slow down; crawl under low Pterodactyls, but standing collides with them); descend while flying or swimming
+- The soundtrack changes between land, air, and sea themes. Jumping, crawling, clearing an obstacle, and collisions have sound effects.
 - At every 321-point score milestone, a randomly chosen cloud or puddle portal appears.
 - Hold jump to land on the low special cloud, then jump again to take flight.
 - While flying, hold BOOT / Space to rise and PWR / Right Shift to descend around Pterodactyls; fly off the bottom to return to the ground.
+- Pterodactyls and Megalodons use animated frames from `src/game/sprites/enemies.png`.
+- T-rexes move at 1.5x the dinosaur's current running speed; Pterodactyls fly at 2x.
+- Ground hazards are randomly selected; airborne and underwater enemies appear at varied heights and randomized intervals.
 - Walk into the puddle portal while crouching to swim. Hold BOOT / Space to swim up and PWR / Right Shift to swim down around Megalodon; swim off the top to return to land.
+- Blue wave lines undulate at varying wavelengths and scroll through the sea background.
 - **Enter**: Restart after a collision
 - Running speed gradually increases while the dinosaur survives.
 

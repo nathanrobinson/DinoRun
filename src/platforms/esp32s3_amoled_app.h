@@ -3,6 +3,7 @@
 #if !defined(PLATFORM_NATIVE)
 
 #include <Arduino.h>
+#include <audio/AudioConfig.h>
 #include <core/Engine.h>
 #include <platforms/EngineConfig.h>
 
@@ -10,6 +11,7 @@
 #include "drivers/esp32/AmoledDisplaySurface.h"
 #include "drivers/esp32/AmoledTouchDriver.h"
 #include "drivers/esp32/BoardHardware.h"
+#include "drivers/esp32/WaveshareAudioBackend.h"
 #include "game/GameShellScene.h"
 
 namespace pr32 = pixelroot32;
@@ -29,7 +31,9 @@ pr32::graphics::DisplayConfig displayConfig(
 // Index 0 maps to game::GameButton::Action (on-board BOOT button, GPIO 0)
 pr32::input::InputConfig inputConfig(board::waveshare_amoled_18::kBtnBoot);
 
-pr32::core::Engine engine(std::move(displayConfig), inputConfig);
+drivers::esp32::WaveshareAudioBackend audioBackend;
+pr32::audio::AudioConfig audioConfig(&audioBackend, audioBackend.getSampleRate());
+pr32::core::Engine engine(std::move(displayConfig), inputConfig, audioConfig);
 
 drivers::esp32::AmoledTouchDriver touchDriver;
 game::GameShellScene mainScene;

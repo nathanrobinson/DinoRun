@@ -17,6 +17,19 @@ enum class GameButton : uint8_t {
     Alt    = 5
 };
 
+enum class MusicTheme : uint8_t {
+    None,
+    Land,
+    Air,
+    Sea
+};
+
+enum class VolumeSlider : uint8_t {
+    None,
+    Music,
+    Effects
+};
+
 class GameShellScene : public pixelroot32::core::Scene {
 public:
     void init() override;
@@ -52,14 +65,30 @@ private:
     bool portalPending_ = false;
     bool pendingPortalIsPuddle_ = false;
     bool hardwareCrouchDown_ = false;
+    bool obstaclePassed_ = false;
+    bool crawlStepHigh_ = false;
+    bool settingsMenuOpen_ = false;
     uint32_t portalRandomState_ = 0xA341316Cu;
     uint32_t obstacleCount_ = 0;
+    uint8_t musicVolumeStep_ = 6;
+    uint8_t effectsVolumeStep_ = 6;
+    uint8_t appliedMusicVolumeStep_ = 6;
+    VolumeSlider activeVolumeSlider_ = VolumeSlider::None;
+    float crawlSfxCooldownMs_ = 0.0f;
+    MusicTheme musicTheme_ = MusicTheme::None;
     int score_ = 0;
+    int highScore_ = 0;
 
     void triggerJump();
+    void updateMusicTheme();
+    void startMusicTheme(MusicTheme theme);
+    void applyMusicVolume();
+    void saveHighScoreIfNeeded();
+    uint32_t nextRandomValue();
     bool nextPortalIsPuddle();
     void spawnPortal(bool isPuddle);
-    void playTone(float freqHz, float durationSec);
+    void playTone(float freqHz, float durationSec, float volume = 0.25f,
+                  float sweepEndHz = 0.0f);
 };
 
 } // namespace game
