@@ -1,7 +1,14 @@
 #pragma once
 
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#endif
 #include <core/Scene.h>
 #include <graphics/Renderer.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #include <input/TouchEvent.h>
 
 #include <cstdint>
@@ -78,6 +85,10 @@ private:
     MusicTheme musicTheme_ = MusicTheme::None;
     int score_ = 0;
     int highScore_ = 0;
+#if defined(PLATFORM_ESP32S3)
+    int batteryPercent_ = -1;
+    uint32_t batteryRefreshElapsedMs_ = 10000U;
+#endif
 
     void triggerJump();
     void updateMusicTheme();

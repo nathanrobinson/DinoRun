@@ -79,6 +79,7 @@ By default `LOGICAL_WIDTH=184` and `LOGICAL_HEIGHT=224`:
 - **Touch / mouse tap**: Start or restart the game
 - **AUDIO button (top-left)**: Open the paused audio settings; adjust Music and SFX independently in 10% steps, then tap Done
 - On Waveshare, Music/SFX volume and the best score persist in flash; the best score appears on the title and game-over screens.
+- On Waveshare, a battery icon and percentage appear in the top bar and refresh every 10 seconds.
 - **Waveshare left BOOT button / Space**: Jump (hold longer to jump higher)
 - Hold jump to clear ground-level T-rex obstacles.
 - **Waveshare right PWR button / Right Shift**: Crouch (the dinosaur and scrolling world slow down; crawl under low Pterodactyls, but standing collides with them); descend while flying or swimming

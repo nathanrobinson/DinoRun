@@ -4,7 +4,14 @@
 
 #include <Arduino.h>
 #include <audio/AudioConfig.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#endif
 #include <core/Engine.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #include <platforms/EngineConfig.h>
 
 #include "board/WaveshareAmoled18Pins.h"

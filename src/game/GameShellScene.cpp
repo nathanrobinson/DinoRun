@@ -12,6 +12,7 @@
 #include <input/TouchEventTypes.h>
 
 #if defined(PLATFORM_ESP32S3)
+#include "drivers/esp32/BoardHardware.h"
 #include <Preferences.h>
 #include <esp_system.h>
 #else
@@ -506,6 +507,15 @@ namespace game
         Scene::update(deltaTime);
 
         const float dt = static_cast<float>(deltaTime) * 0.001f;
+#if defined(PLATFORM_ESP32S3)
+        batteryRefreshElapsedMs_ += static_cast<uint32_t>(deltaTime);
+        if (batteryRefreshElapsedMs_ >= 10000U)
+        {
+            batteryRefreshElapsedMs_ = 0;
+            const int batteryPercent = drivers::esp32::BoardHardware::getBatteryPercent();
+            batteryPercent_ = batteryPercent >= 0 && batteryPercent <= 100 ? batteryPercent : -1;
+        }
+#endif
         auto &inputMgr = engine.getInputManager();
 
         if (!settingsMenuOpen_ &&
@@ -891,6 +901,25 @@ namespace game
         char scoreText[20];
         std::snprintf(scoreText, sizeof(scoreText), "SCORE %d", score_);
         renderer.drawText(scoreText, width - 66, 5, gfx::Color::Yellow, 1);
+#if defined(PLATFORM_ESP32S3)
+        if (batteryPercent_ >= 0)
+        {
+            const int batteryX = width - 112;
+            constexpr int batteryY = 6;
+            const gfx::Color batteryColor = batteryPercent_ <= 20 ? gfx::Color::Red :
+                                            batteryPercent_ <= 50 ? gfx::Color::Yellow :
+                                                                    gfx::Color::Green;
+            renderer.drawRectangle(batteryX, batteryY, 16, 9, gfx::Color::White);
+            renderer.drawFilledRectangle(batteryX + 16, batteryY + 2, 2, 5,
+                                         gfx::Color::White);
+            renderer.drawFilledRectangle(batteryX + 2, batteryY + 2,
+                                         12 * batteryPercent_ / 100, 5, batteryColor);
+            char batteryText[5];
+            std::snprintf(batteryText, sizeof(batteryText), "%d%%", batteryPercent_);
+            renderer.drawText(batteryText, batteryX + 21, batteryY + 1,
+                              batteryColor, 1);
+        }
+#endif
         renderer.drawFilledRectangle(kAudioButtonX, kAudioButtonY, kAudioButtonWidth,
                                      kAudioButtonHeight, gfx::Color::Black);
         renderer.drawRectangle(kAudioButtonX, kAudioButtonY, kAudioButtonWidth,

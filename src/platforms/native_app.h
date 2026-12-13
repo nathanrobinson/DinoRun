@@ -5,7 +5,14 @@
 #include <SDL2/SDL.h>
 
 #include <audio/AudioConfig.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#endif
 #include <core/Engine.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #include <drivers/native/SDL2_AudioBackend.h>
 #include <drivers/native/SDL2_Drawer.h>
 #include <platforms/EngineConfig.h>
