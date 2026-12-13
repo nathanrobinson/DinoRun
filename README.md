@@ -21,7 +21,7 @@ A PlatformIO starter shell for [PixelRoot32-Game-Engine](https://github.com/Pixe
     │   ├── AmoledDisplaySurface.{h,cpp} # PixelRoot32 BaseDrawSurface for SH8601 / CO5300
     │   └── AmoledTouchDriver.{h,cpp}  # Auto-detecting FT3168 (0x38) / CST820 (0x15) touch reader
     └── game/
-        ├── DinoSprites.h              # Compact embedded walking/crawling animation frames
+        ├── DinoSprites.h              # Compact embedded walking/crawling/flying/swimming animation frames
         ├── sprites/                    # Source dinosaur sprite sheets
         └── GameShellScene.{h,cpp}     # Landscape dinosaur side-scroller
 ```
@@ -74,7 +74,11 @@ By default `LOGICAL_WIDTH=184` and `LOGICAL_HEIGHT=224`:
 
 - **Touch / mouse tap**: Start or restart the game
 - **Waveshare left BOOT button / Space**: Jump (hold longer to jump higher)
-- **Waveshare right PWR button / Right Shift**: Crouch (the dinosaur and scrolling world slow down)
+- **Waveshare right PWR button / Right Shift**: Crouch (the dinosaur and scrolling world slow down); descend while flying or swimming
+- At every 321-point score milestone, a randomly chosen cloud or puddle portal appears.
+- Hold jump to land on the low special cloud, then jump again to take flight.
+- While flying, hold BOOT / Space to rise and PWR / Right Shift to descend around Pterodactyls; fly off the bottom to return to the ground.
+- Walk into the puddle portal while crouching to swim. Hold BOOT / Space to swim up and PWR / Right Shift to swim down around Megalodon; swim off the top to return to land.
 - **Enter**: Restart after a collision
 - Running speed gradually increases while the dinosaur survives.
 
