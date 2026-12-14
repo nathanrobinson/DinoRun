@@ -13,6 +13,18 @@ inline constexpr Color enemyPalette[16] = {
     Color::LightGreen, Color::Yellow, Color::Orange, Color::LightRed,
     Color::Red, Color::DarkRed, Color::Purple, Color::Gray
 };
+inline constexpr Color pterodactylPalette[16] = {
+    Color::Black, Color::Black, Color::Gray, Color::DarkRed,
+    Color::Gray, Color::Gray, Color::DarkRed, Color::Gray,
+    Color::LightRed, Color::Gray, Color::Orange, Color::Red,
+    Color::DarkRed, Color::Brown, Color::Purple, Color::Gray
+};
+inline constexpr Color megalodonPalette[16] = {
+    Color::Black, Color::Black, Color::White, Color::Navy,
+    Color::Blue, Color::Cyan, Color::Gray, Color::Gray,
+    Color::Cyan, Color::Gray, Color::Gray, Color::Gray,
+    Color::Gray, Color::Gray, Color::Gray, Color::Gray
+};
 inline constexpr uint8_t kPterodactylWidth = 40;
 inline constexpr uint8_t kPterodactylHeight = 44;
 inline constexpr uint8_t kPterodactylFrame0[] = {
@@ -320,10 +332,10 @@ inline constexpr uint8_t kPterodactylFrame3[] = {
     0x00, 0x00, 0x00, 0x00,
 };
 inline constexpr Sprite4bpp kPterodactylFrames[4] = {
-    {kPterodactylFrame0, enemyPalette, kPterodactylWidth, kPterodactylHeight, 16},
-    {kPterodactylFrame1, enemyPalette, kPterodactylWidth, kPterodactylHeight, 16},
-    {kPterodactylFrame2, enemyPalette, kPterodactylWidth, kPterodactylHeight, 16},
-    {kPterodactylFrame3, enemyPalette, kPterodactylWidth, kPterodactylHeight, 16},
+    {kPterodactylFrame0, pterodactylPalette, kPterodactylWidth, kPterodactylHeight, 16},
+    {kPterodactylFrame1, pterodactylPalette, kPterodactylWidth, kPterodactylHeight, 16},
+    {kPterodactylFrame2, pterodactylPalette, kPterodactylWidth, kPterodactylHeight, 16},
+    {kPterodactylFrame3, pterodactylPalette, kPterodactylWidth, kPterodactylHeight, 16},
 };
 inline constexpr uint8_t kMegalodonWidth = 48;
 inline constexpr uint8_t kMegalodonHeight = 44;
@@ -688,10 +700,10 @@ inline constexpr uint8_t kMegalodonFrame3[] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 inline constexpr Sprite4bpp kMegalodonFrames[4] = {
-    {kMegalodonFrame0, enemyPalette, kMegalodonWidth, kMegalodonHeight, 16},
-    {kMegalodonFrame1, enemyPalette, kMegalodonWidth, kMegalodonHeight, 16},
-    {kMegalodonFrame2, enemyPalette, kMegalodonWidth, kMegalodonHeight, 16},
-    {kMegalodonFrame3, enemyPalette, kMegalodonWidth, kMegalodonHeight, 16},
+    {kMegalodonFrame0, megalodonPalette, kMegalodonWidth, kMegalodonHeight, 16},
+    {kMegalodonFrame1, megalodonPalette, kMegalodonWidth, kMegalodonHeight, 16},
+    {kMegalodonFrame2, megalodonPalette, kMegalodonWidth, kMegalodonHeight, 16},
+    {kMegalodonFrame3, megalodonPalette, kMegalodonWidth, kMegalodonHeight, 16},
 };
 
 } // namespace game::sprites

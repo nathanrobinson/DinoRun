@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111820">
+  <title>Dino Game Sprite Editor</title>
+  <link rel="stylesheet" href="/editor.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">SGH</div>
+        <div>
+          <strong>Sprite editor</strong>
+          <span>Dino Game headers</span>
+        </div>
+      </div>
+      <div id="sprite-list" class="sprite-list" aria-label="Sprites"></div>
+      <div class="sidebar-footer">Saved directly to <code>src/</code></div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <h1 id="sprite-name">Loading sprites…</h1>
+          <p id="sprite-meta"></p>
+        </div>
+        <div class="top-actions">
+          <button id="reload" class="button secondary" type="button">Reload</button>
+          <button id="save" class="button primary" type="button" disabled>Save header</button>
+        </div>
+      </header>
+
+      <div class="notice">
+        Changes write to the selected C++ header. Regenerating <code>SpriteData.h</code>
+        from source art will replace edits made to generated sprites.
+      </div>
+
+      <section class="editor-layout">
+        <div class="canvas-panel">
+          <div class="canvas-toolbar">
+            <div class="tool-group" role="group" aria-label="Drawing tools">
+              <button class="tool active" data-tool="pencil" type="button">Pencil</button>
+              <button class="tool" data-tool="picker" type="button">Picker</button>
+              <button id="undo" class="tool" type="button" disabled>Undo</button>
+            </div>
+            <label class="zoom-control">Zoom
+              <input id="zoom" type="range" min="5" max="18" value="10">
+              <span id="zoom-value">10×</span>
+            </label>
+          </div>
+          <div class="canvas-scroll">
+            <canvas id="sprite-canvas" aria-label="Pixel editing canvas"></canvas>
+          </div>
+          <p class="canvas-hint">Drag to paint · Right-click to erase · Transparent pixels show a checkerboard</p>
+        </div>
+
+        <aside class="inspector">
+          <section class="inspector-section">
+            <h2>Palette</h2>
+            <p class="section-hint">Index 0 is transparent.</p>
+            <div id="palette" class="palette" aria-label="Color palette"></div>
+            <label class="color-editor">
+              Selected color
+              <input id="color-input" type="color" value="#ffffff" disabled>
+              <span id="color-value">—</span>
+            </label>
+            <div class="theme-editor">
+              <label for="theme-input">Sprite sheet theme</label>
+              <div>
+                <input id="theme-input" type="color" value="#4aa3df" aria-label="Sprite sheet theme color">
+                <button id="apply-theme" class="button secondary" type="button">Apply to sheet</button>
+              </div>
+            </div>
+          </section>
+          <section class="inspector-section help">
+            <h2>Quick help</h2>
+            <p>Select a color, then draw on the canvas. Choose the transparent swatch or right-click to erase.</p>
+            <p>The editor keeps each sprite’s existing dimensions and header format.</p>
+          </section>
+          <div id="status" class="status" role="status" aria-live="polite">Loading project sprites…</div>
+        </aside>
+      </section>
+    </main>
+  </div>
+  <script src="/editor.js" defer></script>
+</body>
+</html>
